@@ -2,6 +2,7 @@
 #' @return A Shiny app object.
 #' @export
 linkedstudies_app <- function() {
+  serpapi_enabled <- FALSE
   ui <- shiny::fluidPage(
     shiny::tags$head(shiny::tags$style(shiny::HTML("
       body{background:#f2f6f4;color:#203b34;font-family:system-ui,sans-serif}
@@ -21,6 +22,10 @@ linkedstudies_app <- function() {
       .batch-stat{background:#eaf3ee;border-radius:7px;padding:8px 12px}
       .batch-controls .btn{margin:3px 2px}
       .queue-panel{max-height:340px;overflow:auto}
+      .search-activity{display:flex;align-items:center;gap:10px;margin:12px 0;color:#176b55}
+      .search-spinner{width:22px;height:22px;flex:0 0 22px;border:3px solid #cfe2d7;border-top-color:#176b55;border-radius:50%;animation:search-spin .8s linear infinite}
+      @keyframes search-spin{to{transform:rotate(360deg)}}
+      @media(prefers-reduced-motion:reduce){.search-spinner{animation:none;border-top-width:5px}}
     "))),
     shiny::div(class = "banner", shiny::h1("Linked studies"),
       shiny::div("Discover and review candidate reports of the same study")),
@@ -38,11 +43,13 @@ linkedstudies_app <- function() {
           accept = c(".ris", ".txt", ".csv")),
         shiny::uiOutput("upload_summary"),
         shiny::numericInput("limit", "Results per search route", 25, min = 1, max = 100),
-        shiny::checkboxInput("google", "Include Google via SerpAPI", FALSE),
-        shiny::conditionalPanel("input.google",
-          shiny::passwordInput("key", "SerpAPI key", value = "")),
+        if (serpapi_enabled) shiny::tagList(
+          shiny::checkboxInput("google", "Include Google via SerpAPI", FALSE),
+          shiny::conditionalPanel("input.google",
+            shiny::passwordInput("key", "SerpAPI key", value = ""))),
         shiny::passwordInput("oa_key", "OpenAlex API key (optional)", value = ""),
         shiny::actionButton("search", "Find candidates for example DOI", class = "btn-primary"),
+        shiny::uiOutput("search_activity"),
         shiny::hr(), shiny::h4("Save and restore"),
         shiny::downloadButton("checkpoint", "Save checkpoint"),
         shiny::fileInput("restore", "Load checkpoint", accept = ".rds"),
@@ -76,6 +83,8 @@ linkedstudies_app <- function() {
   server <- function(input, output, session) {
     state <- shiny::reactiveValues(batch = NULL, running = FALSE, credentials = NULL,
       focus = NA_integer_, seed_focus = "", nav = 0L, page = 1L, pending_batch = NULL)
+    runner <- new.env(parent = emptyenv())
+    runner$armed <- FALSE
     shiny::observe({
       example <- !nzchar(trimws(scalar(input$dois))) && is.null(input$bibliography)
       shiny::updateActionButton(session, "search",
@@ -143,8 +152,9 @@ linkedstudies_app <- function() {
       if (length(limit) != 1L || is.na(limit) || limit < 1L || limit > 100L) {
         shiny::showNotification("Results per route must be 1-100.", type = "error"); return()
       }
-      if (is.null(credentials(isTRUE(input$google)))) return()
-      batch <- new_batch(d, limit, isTRUE(input$google))
+      google <- serpapi_enabled && isTRUE(input$google)
+      if (is.null(credentials(google))) return()
+      batch <- new_batch(d, limit, google)
       if (!is.null(state$batch)) {
         state$pending_batch <- batch
         shiny::showModal(shiny::modalDialog(
@@ -160,8 +170,16 @@ linkedstudies_app <- function() {
     })
     # Process one DOI per event-loop turn. Pausing takes effect after that DOI.
     shiny::observe({
-      if (!isTRUE(state$running)) return()
+      if (!isTRUE(state$running)) {
+        runner$armed <- FALSE
+        return()
+      }
       shiny::invalidateLater(250, session)
+      # Flush the activity indicator before starting a blocking request.
+      if (!runner$armed) {
+        runner$armed <- TRUE
+        return()
+      }
       shiny::isolate({
         b <- state$batch
         if (is.null(b) || !any(b$queue$status == "Pending")) {
@@ -214,6 +232,12 @@ linkedstudies_app <- function() {
       state$batch <- queue_retry(state$batch, input$retry_doi)
       resume_pending()
     })
+    output$search_activity <- shiny::renderUI({
+      if (!isTRUE(state$running)) return(NULL)
+      shiny::div(class = "search-activity", role = "status", "aria-live" = "polite",
+        shiny::span(class = "search-spinner", "aria-hidden" = "true"),
+        shiny::span("Searching metadata services..."))
+    })
     output$batch_progress <- shiny::renderUI({
       b <- state$batch
       if (is.null(b)) return(shiny::p(class = "muted", "Start a search or load a checkpoint."))
@@ -261,6 +285,8 @@ linkedstudies_app <- function() {
       } else restore_batch(b)
     })
     restore_batch <- function(b) {
+      google_disabled <- !serpapi_enabled && isTRUE(b$settings$google)
+      if (google_disabled) b$settings$google <- FALSE
       b <- upgrade_batch(b)
       state$batch <- b
       state$running <- FALSE
@@ -270,7 +296,8 @@ linkedstudies_app <- function() {
       state$nav <- state$nav + 1L
       state$page <- 1L
       shiny::updateNumericInput(session, "limit", value = b$settings$limit)
-      shiny::updateCheckboxInput(session, "google", value = b$settings$google)
+      if (serpapi_enabled) shiny::updateCheckboxInput(session, "google", value = b$settings$google)
+      if (google_disabled) shiny::showNotification("SerpAPI is temporarily disabled. Resumed searches will skip Google.", type = "warning")
       shiny::showNotification("Checkpoint loaded. Resume pending DOIs when ready.")
     }
     shiny::observeEvent(input$confirm_restore, {

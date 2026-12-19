@@ -116,3 +116,8 @@ requires a type and, for Other, a description. The decision table shows the
 selected type. When setting Same study in the table, complete the type in the
 review panel. Exports and checkpoints include `same_study_type` and
 `same_study_other`. Older checkpoints load with empty type fields.
+
+The Shiny app displays a search activity spinner while a batch runs. SerpAPI
+controls are temporarily hidden and app searches omit Google. Loading a checkpoint
+that used Google retains its results and disables Google for pending searches,
+with a notification. The R discovery function still supports SerpAPI.
