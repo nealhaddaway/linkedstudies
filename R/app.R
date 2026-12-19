@@ -43,12 +43,17 @@ linkedstudies_app <- function() {
         shiny::h3("Review candidates"),
         shiny::uiOutput("summary"), shiny::uiOutput("selectors"),
         shiny::uiOutput("detail"), shiny::uiOutput("review"),
-        shiny::actionButton("undo", "Undo last decision"), shiny::hr(),
-        shiny::h4("Similarity signals"), shiny::tableOutput("signals")),
+        shiny::hr(), shiny::h4("Similarity signals"), shiny::tableOutput("signals"),
+        shiny::hr(), shiny::h4("Decision table"),
+        shiny::p(class = "muted", "Edit any decision in the table. Choose Unreviewed to undo it."),
+        shiny::checkboxInput("reviewed_only", "Show reviewed decisions only", FALSE),
+        shiny::uiOutput("decision_table"),
+        shiny::actionButton("prev_page", "Previous"), shiny::textOutput("page_info", inline = TRUE),
+        shiny::actionButton("next_page", "Next")),
         shiny::div(class = "panel", shiny::h3("Search log"), shiny::tableOutput("log"))))
   )
   server <- function(input, output, session) {
-    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL, focus = 1L, history = list())
+    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL, focus = 1L, page = 1L)
     shiny::observe({
       example <- !nzchar(trimws(scalar(input$dois))) && is.null(input$bibliography)
       shiny::updateActionButton(session, "search",
@@ -120,7 +125,7 @@ linkedstudies_app <- function() {
         }
       })
       state$focus <- 1L
-      state$history <- list()
+      state$page <- 1L
       state$rows <- if (length(rows)) do.call(rbind, rows) else NULL
       state$logs <- if (length(logs)) do.call(rbind, logs) else NULL
       state$seeds <- if (length(seeds)) do.call(rbind, seeds) else NULL
@@ -180,17 +185,14 @@ linkedstudies_app <- function() {
     output$review <- shiny::renderUI({
       i <- selected(); if (is.null(i)) return(NULL)
       r <- state$rows[i, , drop = FALSE]
-      shiny::tagList(shiny::actionButton("duplicate", "Duplicate record"),
-        shiny::p(class = "muted", "Use for another record of the same document. This saves the decision and moves to the next unreviewed candidate."),
-        shiny::selectInput("decision", "Review decision",
-        c("Unreviewed", "Duplicate record", "Same study", "Version", "Correction or retraction", "Related only", "Unrelated", "Uncertain"),
+      shiny::tagList(shiny::selectInput("decision", "Review decision",
+        review_decisions(),
         selected = r$decision), shiny::textInput("notes", "Notes", value = r$notes),
         shiny::actionButton("save", "Save decision"))
     })
     save_decision <- function(decision) {
       i <- selected(); if (is.null(i)) return()
       r <- state$rows
-      state$history <- c(state$history, list(list(index = i, decision = r$decision[i], notes = r$notes[i])))
       r$decision[i] <- decision
       r$notes[i] <- input$notes %||% ""
       pending <- which(r$decision == "Unreviewed")
@@ -199,23 +201,58 @@ linkedstudies_app <- function() {
       state$rows <- r
       shiny::showNotification("Decision saved in this session.")
     }
-    shiny::observeEvent(input$undo, {
-      history <- state$history
-      if (!length(history)) {
-        shiny::showNotification("No decisions to undo.")
-        return()
-      }
-      last <- history[[length(history)]]
-      r <- state$rows
-      r$decision[last$index] <- last$decision
-      r$notes[last$index] <- last$notes
-      state$history <- history[-length(history)]
-      state$focus <- last$index
-      state$rows <- r
-      shiny::showNotification("Last decision undone.")
-    })
     shiny::observeEvent(input$save, save_decision(input$decision))
-    shiny::observeEvent(input$duplicate, save_decision("Duplicate record"))
+    table_indices <- shiny::reactive({
+      r <- state$rows
+      if (is.null(r)) return(integer())
+      if (isTRUE(input$reviewed_only)) which(r$decision != "Unreviewed") else seq_len(nrow(r))
+    })
+    page_size <- 20L
+    shiny::observeEvent(input$reviewed_only, { state$page <- 1L }, ignoreInit = TRUE)
+    shiny::observeEvent(input$prev_page, { state$page <- max(1L, state$page - 1L) })
+    shiny::observeEvent(input$next_page, {
+      state$page <- min(max(1L, ceiling(length(table_indices()) / page_size)), state$page + 1L)
+    })
+    output$page_info <- shiny::renderText({
+      n <- length(table_indices())
+      pages <- max(1L, ceiling(n / page_size))
+      paste("Page", min(state$page, pages), "of", pages, "|", n, "records")
+    })
+    output$decision_table <- shiny::renderUI({
+      r <- state$rows
+      idx <- table_indices()
+      if (is.null(r) || !length(idx)) return(shiny::p("No decisions to display."))
+      page <- min(state$page, max(1L, ceiling(length(idx) / page_size)))
+      idx <- idx[seq_along(idx) > (page - 1L) * page_size & seq_along(idx) <= page * page_size]
+      rows <- lapply(idx, function(i) {
+        opts <- lapply(review_decisions(), function(d) {
+          if (identical(d, r$decision[i])) shiny::tags$option(value = d, selected = "selected", d)
+          else shiny::tags$option(value = d, d)
+        })
+        shiny::tags$tr(
+          shiny::tags$td(r$seed_doi[i]),
+          shiny::tags$td(if (is.na(r$doi[i])) "Not available" else r$doi[i]),
+          shiny::tags$td(r$title[i]),
+          shiny::tags$td(shiny::tags$select(class = "form-control",
+            "aria-label" = paste("Decision for candidate", i),
+            onchange = sprintf("Shiny.setInputValue('decision_edit', {index: %d, value: this.value}, {priority: 'event'});", i),
+            opts)))
+      })
+      shiny::div(style = "overflow-x:auto;", shiny::tags$table(class = "table table-striped",
+        shiny::tags$thead(shiny::tags$tr(shiny::tags$th("Seed DOI"),
+          shiny::tags$th("Candidate DOI"), shiny::tags$th("Candidate title"), shiny::tags$th("Decision"))),
+        shiny::tags$tbody(rows)))
+    })
+    shiny::observeEvent(input$decision_edit, {
+      edit <- input$decision_edit
+      i <- suppressWarnings(as.integer(edit$index))
+      r <- state$rows
+      if (is.null(r) || length(i) != 1L || is.na(i) || i < 1L || i > nrow(r) ||
+          length(edit$value) != 1L || !edit$value %in% review_decisions()) return()
+      r$decision[i] <- edit$value
+      state$rows <- r
+      shiny::showNotification("Decision updated.")
+    })
     output$log <- shiny::renderTable(state$logs)
     output$export <- shiny::downloadHandler(filename = function() "linked_studies.csv",
       content = function(file) {
@@ -240,4 +277,9 @@ linkedstudies_app <- function() {
 resolve_doi_input <- function(text, uploaded) {
   value <- trimws(scalar(text))
   if (!nzchar(value) && !isTRUE(uploaded)) "10.1126/sciadv.adt4063" else value
+}
+
+review_decisions <- function() {
+  c("Unreviewed", "Duplicate record", "Same study", "Version", "Correction or retraction",
+    "Related only", "Unrelated", "Uncertain")
 }

@@ -52,32 +52,33 @@ Test the discovery routes on a manually linked development set and a separate ho
 Offline unit tests cover DOI normalisation and scoring. GitHub Actions runs R CMD check on Linux. Live API coverage and accuracy still need testing.
 
 
-## Duplicate records and review exports
+## Review decisions and exports
 
-Use **Duplicate record** when a candidate is another bibliographic record of the
-same document. The button saves the decision and advances to the next unreviewed
-candidate. Check the DOI and document type first. A dataset, thesis or preprint
-can have a very similar title while being a distinct output.
+Choose **Duplicate record** in the review dropdown for another bibliographic
+record of the same document. Save the decision to advance to the next
+unreviewed candidate. Distinct outputs can have similar titles.
 
-**Export accepted links** includes only Same study, Version and Correction or
-retraction decisions. **Export all decisions** also includes duplicate records,
-unrelated items and unreviewed candidates for audit purposes.
+The **Decision table** lets you change any decision directly. Choose
+**Unreviewed** to undo it. Use the reviewed-only filter and page controls to
+navigate larger searches. Changes are held in the current session. Export
+before closing the app.
 
-When Find candidates is clicked with the DOI box empty and no file uploaded, the app fills in the example DOI 10.1126/sciadv.adt4063 and searches it.
+**Export accepted links** includes Same study, Version and Correction or
+retraction. **Export all decisions** includes duplicates, unrelated items
+and unreviewed candidates for audit purposes.
 
+With the DOI box empty and no file uploaded, the app searches the example DOI
+10.1126/sciadv.adt4063.
 
 ### Reviewing text overlap
 
 The review pane highlights shared consecutive words in green in both records
 (3 or more in titles, 10 or more in abstracts). Shared author-name words are
 also highlighted. Matching ignores case and punctuation. The similarity table
-appears below the records and review controls. Use **Undo last decision** to
-restore the previous decision and notes in the current session.
+appears below the records and review controls. Edit decisions in the table below the similarity signals.
 
 Discovery requires at least one identical author-name word of two or more
 letters. Initials alone do not qualify. Records with missing authors or no
 shared name word are filtered out, including explicitly linked records.
 Common name words can match different people, so review matches manually.
 The search log reports how many candidates were removed.
-
-The Shiny app displays the example DOI 10.1126/sciadv.adt4063 beside the DOI input. With no DOI entered and no file uploaded, the search button runs this example. Uploading a bibliography or entering a DOI changes the button label to “Find candidates”.
