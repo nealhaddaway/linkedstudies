@@ -17,3 +17,9 @@ test_that("empty results can be scored", {
   s <- data.frame(title = "a", abstract = "", authors = "")
   expect_equal(nrow(score_links(s, s[0, ])), 0)
 })
+test_that("duplicate records are excluded from accepted links", {
+  x <- data.frame(decision = c("Duplicate record", "Same study", "Version",
+    "Unrelated", "Correction or retraction", "Unreviewed"))
+  expect_equal(accepted_links(x)$decision, c("Same study", "Version", "Correction or retraction"))
+  expect_equal(nrow(accepted_links(data.frame(title = "Example"))), 0)
+})

@@ -50,3 +50,15 @@ This is an unvalidated prototype. Search errors are recorded per route in `res$l
 Test the discovery routes on a manually linked development set and a separate holdout. Measure recall of known links, precision at the review cutoff, and number of candidates per seed. Include unrelated papers by the same authors, reports with different outcomes and corrections. The 30 DOI supplementary-file validation set is not automatically a ground truth for study linkage.
 
 Offline unit tests cover DOI normalisation and scoring. GitHub Actions runs R CMD check on Linux. Live API coverage and accuracy still need testing.
+
+
+## Duplicate records and review exports
+
+Use **Duplicate record** when a candidate is another bibliographic record of the
+same document. The button saves the decision and advances to the next unreviewed
+candidate. Check the DOI and document type first. A dataset, thesis or preprint
+can have a very similar title while being a distinct output.
+
+**Export accepted links** includes only Same study, Version and Correction or
+retraction decisions. **Export all decisions** also includes duplicate records,
+unrelated items and unreviewed candidates for audit purposes.

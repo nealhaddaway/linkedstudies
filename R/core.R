@@ -143,3 +143,10 @@ ris_dois <- function(path) {
   if (in_record) out <- c(out, flush())
   out
 }
+
+
+# Keep reviewed links separate from duplicate and other screening decisions.
+accepted_links <- function(x) {
+  if (!"decision" %in% names(x)) return(x[0, , drop = FALSE])
+  x[x$decision %in% c("Same study", "Version", "Correction or retraction"), , drop = FALSE]
+}

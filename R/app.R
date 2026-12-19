@@ -28,7 +28,8 @@ linkedstudies_app <- function() {
           shiny::passwordInput("key", "SerpAPI key", value = "")),
         shiny::passwordInput("oa_key", "OpenAlex API key (optional)", value = ""),
         shiny::actionButton("search", "Find candidates", class = "btn-primary"),
-        shiny::hr(), shiny::downloadButton("export", "Export reviewed links"))),
+        shiny::hr(), shiny::downloadButton("export", "Export accepted links"),
+        shiny::downloadButton("export_all", "Export all decisions"))),
       shiny::column(8, shiny::div(class = "panel",
         shiny::h3("Review candidates"),
         shiny::uiOutput("summary"), shiny::uiOutput("selectors"),
@@ -37,7 +38,7 @@ linkedstudies_app <- function() {
         shiny::div(class = "panel", shiny::h3("Search log"), shiny::tableOutput("log"))))
   )
   server <- function(input, output, session) {
-    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL)
+    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL, focus = 1L)
     uploaded <- shiny::reactive({
       f <- input$bibliography
       if (is.null(f)) return(NULL)
@@ -102,6 +103,7 @@ linkedstudies_app <- function() {
           shiny::incProgress(1/length(d))
         }
       })
+      state$focus <- 1L
       state$rows <- if (length(rows)) do.call(rbind, rows) else NULL
       state$logs <- if (length(logs)) do.call(rbind, logs) else NULL
       state$seeds <- if (length(seeds)) do.call(rbind, seeds) else NULL
@@ -115,8 +117,15 @@ linkedstudies_app <- function() {
     output$selectors <- shiny::renderUI({
       r <- state$rows
       if (is.null(r) || !nrow(r)) return(NULL)
-      labels <- paste(r$seed_doi, "|", r$priority, "|", substr(r$title, 1, 90))
-      shiny::selectInput("candidate", "Candidate link", choices = stats::setNames(seq_len(nrow(r)), labels))
+      labels <- paste(r$seed_doi, "|", ifelse(nzchar(r$type), r$type, "Type unknown"),
+        "|", r$decision, "|", substr(r$title, 1, 90))
+      shiny::selectInput("candidate", "Candidate record",
+        choices = stats::setNames(seq_len(nrow(r)), labels),
+        selected = shiny::isolate(state$focus))
+    })
+    shiny::observeEvent(input$candidate, {
+      i <- suppressWarnings(as.integer(input$candidate))
+      if (length(i) && !is.na(i)) state$focus <- i
     })
     selected <- shiny::reactive({
       i <- suppressWarnings(as.integer(input$candidate))
@@ -136,7 +145,10 @@ linkedstudies_app <- function() {
       seed <- state$seeds[state$seeds$doi == r$seed_doi, , drop = FALSE]
       shiny::tagList(shiny::h4("Seed"), shiny::strong(seed$title),
         shiny::p(seed$authors), shiny::p(seed$abstract),
-        shiny::h4("Candidate"), shiny::strong(r$title), shiny::p(r$authors),
+        shiny::h4("Candidate record"), shiny::strong(r$title),
+        shiny::p(paste("Type:", if (nzchar(r$type)) r$type else "Unknown",
+          "| DOI:", if (!is.na(r$doi)) r$doi else "Not available", "| Source:", r$source)),
+        shiny::p(r$authors),
         if (grepl("^https?://", r$url)) shiny::a("Open source record", href = r$url,
           target = "_blank", rel = "noopener noreferrer"),
         shiny::p(r$abstract))
@@ -144,23 +156,39 @@ linkedstudies_app <- function() {
     output$review <- shiny::renderUI({
       i <- selected(); if (is.null(i)) return(NULL)
       r <- state$rows[i, , drop = FALSE]
-      shiny::tagList(shiny::selectInput("decision", "Review decision",
-        c("Unreviewed", "Same study", "Version", "Correction or retraction", "Related only", "Unrelated", "Uncertain"),
+      shiny::tagList(shiny::actionButton("duplicate", "Duplicate record"),
+        shiny::p(class = "muted", "Use for another record of the same document. This saves the decision and moves to the next unreviewed candidate."),
+        shiny::selectInput("decision", "Review decision",
+        c("Unreviewed", "Duplicate record", "Same study", "Version", "Correction or retraction", "Related only", "Unrelated", "Uncertain"),
         selected = r$decision), shiny::textInput("notes", "Notes", value = r$notes),
         shiny::actionButton("save", "Save decision"))
     })
-    shiny::observeEvent(input$save, {
+    save_decision <- function(decision) {
       i <- selected(); if (is.null(i)) return()
-      r <- state$rows; r$decision[i] <- input$decision; r$notes[i] <- input$notes %||% ""
+      r <- state$rows
+      r$decision[i] <- decision
+      r$notes[i] <- input$notes %||% ""
+      pending <- which(r$decision == "Unreviewed")
+      after <- pending[pending > i]
+      state$focus <- if (length(after)) after[1L] else if (length(pending)) pending[1L] else i
       state$rows <- r
       shiny::showNotification("Decision saved in this session.")
-    })
+    }
+    shiny::observeEvent(input$save, save_decision(input$decision))
+    shiny::observeEvent(input$duplicate, save_decision("Duplicate record"))
     output$log <- shiny::renderTable(state$logs)
     output$export <- shiny::downloadHandler(filename = function() "linked_studies.csv",
       content = function(file) {
         r <- state$rows
         if (is.null(r)) r <- empty_records()
-        # Avoid exporting full abstracts by default.
+        r <- accepted_links(r)
+        r$abstract <- NULL
+        utils::write.csv(r, file, row.names = FALSE, na = "")
+      })
+    output$export_all <- shiny::downloadHandler(filename = function() "link_review_audit.csv",
+      content = function(file) {
+        r <- state$rows
+        if (is.null(r)) r <- empty_records()
         r$abstract <- NULL
         utils::write.csv(r, file, row.names = FALSE, na = "")
       })
