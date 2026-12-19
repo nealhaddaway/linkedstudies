@@ -82,3 +82,28 @@ letters. Initials alone do not qualify. Records with missing authors or no
 shared name word are filtered out, including explicitly linked records.
 Common name words can match different people, so review matches manually.
 The search log reports how many candidates were removed.
+
+
+## Multi-DOI batches
+
+Paste DOIs or upload RIS/CSV to start a sequential batch. The DOI status queue
+shows pending, completed, partial and failed searches, with attempt counts.
+A partial search returned seed metadata but at least one route was unavailable.
+Pause takes effect after the current DOI finishes. Resume processes pending DOIs.
+Retry one DOI or all failed/partial DOIs from the queue. Existing decisions are
+retained when matching candidates are found again; previously found candidates
+are retained as well.
+
+Navigate by seed DOI, or use **Next unreviewed candidate** to move across seeds.
+The decision table remains editable. Export accepted links, all decisions or the
+DOI status CSV as needed.
+
+Use **Save checkpoint** to download an RDS snapshot of the queue, results,
+decisions, notes and search settings. Load it in a later session and click
+**Resume pending**. API keys are excluded and must be supplied again if needed.
+Checkpoint files can contain abstracts and review notes; store them securely.
+Only load checkpoints from trusted sources. Searches run one DOI at a time
+and the interface may be briefly unresponsive during requests. Large batches
+can take substantial time. If a checkpoint exceeds Shiny's upload limit,
+set `options(shiny.maxRequestSize = 100 * 1024^2)` before launching the app
+(adjust the size to suit your file).
