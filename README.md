@@ -12,7 +12,7 @@ remotes::install_github("nealhaddaway/linkedstudies", upgrade = "never")
 linkedstudies::linkedstudies_app()
 ```
 
-Enter a DOI or paste several, or upload a CSV containing a `doi` column. Searches run sequentially and may take time. Review each candidate, save the decision and export the CSV before closing the app. The prototype keeps decisions in the current session only.
+Enter a DOI or paste several, or upload an RIS file or a CSV containing a `doi` column. The app reads DOI, URL and identifier fields in RIS records and reports records without a valid DOI. Duplicate DOIs are searched once. Searches run sequentially and may take time. Review each candidate, save the decision and export the CSV before closing the app. The prototype keeps decisions in the current session only.
 
 An OpenAlex key is recommended. Set `OPENALEX_API_KEY` in your environment or enter it in the app. Google is optional and requires a SerpAPI key, supplied via `SERPAPI_KEY` or the app. Keys are sent to the respective services and are not included in the export. API calls send DOIs, titles or search terms to external services. Avoid using sensitive unpublished material without checking your agreements.
 

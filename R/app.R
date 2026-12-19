@@ -19,7 +19,9 @@ linkedstudies_app <- function() {
         shiny::h3("Find candidates"),
         shiny::textAreaInput("dois", "DOIs, one per line", rows = 5,
           placeholder = "10.1234/example"),
-        shiny::fileInput("csv", "Or upload a CSV with a doi column", accept = ".csv"),
+        shiny::fileInput("bibliography", "Or upload RIS or CSV",
+          accept = c(".ris", ".txt", ".csv")),
+        shiny::uiOutput("upload_summary"),
         shiny::numericInput("limit", "Results per search route", 25, min = 1, max = 100),
         shiny::checkboxInput("google", "Include Google via SerpAPI", FALSE),
         shiny::conditionalPanel("input.google",
@@ -36,16 +38,35 @@ linkedstudies_app <- function() {
   )
   server <- function(input, output, session) {
     state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL)
+    uploaded <- shiny::reactive({
+      f <- input$bibliography
+      if (is.null(f)) return(NULL)
+      ext <- tolower(sub("^.*[.]", "", f$name))
+      tryCatch({
+        if (ext == "csv") {
+          tab <- utils::read.csv(f$datapath, check.names = FALSE, stringsAsFactors = FALSE)
+          col <- which(tolower(names(tab)) == "doi")[1L]
+          if (is.na(col)) stop("CSV must contain a doi column.")
+          normalise_doi(tab[[col]])
+        } else if (ext %in% c("ris", "txt")) {
+          ris_dois(f$datapath)
+        } else stop("Upload an RIS or CSV file.")
+      }, error = function(e) structure(character(), error = conditionMessage(e)))
+    })
+    output$upload_summary <- shiny::renderUI({
+      x <- uploaded()
+      if (is.null(x)) return(NULL)
+      if (!is.null(attr(x, "error"))) return(shiny::p(attr(x, "error")))
+      shiny::p(paste(length(x), "records;", sum(!is.na(x)), "with valid DOIs;",
+        sum(is.na(x)), "without a valid DOI."))
+    })
     shiny::observeEvent(input$search, {
       d <- strsplit(input$dois %||% "", "[\n,;]+")[[1L]]
-      if (!is.null(input$csv)) {
-        tab <- tryCatch(utils::read.csv(input$csv$datapath, check.names = FALSE,
-          stringsAsFactors = FALSE), error = function(e) NULL)
-        if (is.null(tab) || !"doi" %in% tolower(names(tab))) {
-          shiny::showNotification("CSV must contain a doi column.", type = "error"); return()
-        }
-        d <- c(d, tab[[which(tolower(names(tab)) == "doi")[1L]]])
+      x <- uploaded()
+      if (!is.null(attr(x, "error"))) {
+        shiny::showNotification(attr(x, "error"), type = "error"); return()
       }
+      if (length(x)) d <- c(d, x)
       d <- unique(normalise_doi(d)); d <- d[!is.na(d)]
       if (!length(d) || length(d) > 100L) {
         shiny::showNotification("Enter 1-100 valid unique DOIs.", type = "error"); return()

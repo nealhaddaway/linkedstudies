@@ -107,3 +107,37 @@ merge_records <- function(x, seed_doi) {
   if (!length(out)) return(empty_records())
   do.call(rbind, out)
 }
+
+# Read one DOI per RIS record, retaining missing values for reporting.
+ris_dois <- function(path) {
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  lines <- sub("^\ufeff", "", lines)
+  out <- character()
+  fields <- character()
+  in_record <- FALSE
+  flush <- function() {
+    candidates <- normalise_doi(fields)
+    good <- candidates[!is.na(candidates)]
+    if (length(good)) good[1L] else NA_character_
+  }
+  for (line in lines) {
+    m <- regexec("^([A-Za-z0-9]{2})[[:space:]]*-[[:space:]]?(.*)$", line, perl = TRUE)
+    parts <- regmatches(line, m)[[1L]]
+    if (!length(parts)) next
+    tag <- toupper(parts[2L]); value <- trimws(parts[3L])
+    if (tag == "TY") {
+      if (in_record) out <- c(out, flush())
+      fields <- character(); in_record <- TRUE
+    } else if (tag == "ER") {
+      if (in_record) out <- c(out, flush())
+      fields <- character(); in_record <- FALSE
+    } else if (tag %in% c("DO", "UR", "ID")) {
+      in_record <- TRUE
+      if (tag == "DO") fields <- c(value, fields) else fields <- c(fields, value)
+    } else {
+      in_record <- TRUE
+    }
+  }
+  if (in_record) out <- c(out, flush())
+  out
+}
