@@ -25,6 +25,8 @@ candidate_key <- function(x) {
 
 # Retain decisions and previously found candidates when a DOI is retried.
 merge_batch_candidates <- function(old, fresh, doi) {
+  old <- add_review_fields(old)
+  fresh <- add_review_fields(fresh)
   if (is.null(old) || !nrow(old)) return(fresh)
   previous <- which(old$seed_doi == doi)
   if (!length(previous)) return(bind_batch_rows(old, fresh))
@@ -35,12 +37,15 @@ merge_batch_candidates <- function(old, fresh, doi) {
     positions <- previous[match_old[found]]
     fresh$decision[found] <- old$decision[positions]
     fresh$notes[found] <- old$notes[positions]
+    fresh$same_study_type[found] <- old$same_study_type[positions]
+    fresh$same_study_other[found] <- old$same_study_other[positions]
     old[positions, names(fresh)] <- fresh[found, , drop = FALSE]
   }
   bind_batch_rows(old, fresh[is.na(match_old), , drop = FALSE])
 }
 
 batch_step <- function(batch, discover = discover_links, key = "", oak = "") {
+  batch <- upgrade_batch(batch)
   i <- which(batch$queue$status == "Pending")[1L]
   if (is.na(i)) return(batch)
   doi <- batch$queue$doi[i]
@@ -59,6 +64,7 @@ batch_step <- function(batch, discover = discover_links, key = "", oak = "") {
     z$seed_title <- rep(result$seed$title, nrow(z))
     z$decision <- rep("Unreviewed", nrow(z))
     z$notes <- rep("", nrow(z))
+    z <- add_review_fields(z)
     batch$rows <- merge_batch_candidates(batch$rows, z, doi)
     if (!is.null(batch$seeds))
       batch$seeds <- batch$seeds[batch$seeds$doi != doi, , drop = FALSE]
@@ -97,4 +103,19 @@ valid_batch <- function(x) {
       "authors", "seed_doi", "decision", "notes") %in% names(x$rows)))) &&
     (is.null(x$seeds) || (is.data.frame(x$seeds) && "doi" %in% names(x$seeds))) &&
     (is.null(x$logs) || is.data.frame(x$logs))
+}
+
+# Older checkpoints may predate the document-type fields.
+add_review_fields <- function(rows) {
+  if (is.null(rows)) return(NULL)
+  for (name in c("same_study_type", "same_study_other")) {
+    if (!name %in% names(rows)) rows[[name]] <- rep("", nrow(rows))
+    rows[[name]][is.na(rows[[name]])] <- ""
+  }
+  rows
+}
+
+upgrade_batch <- function(batch) {
+  batch$rows <- add_review_fields(batch$rows)
+  batch
 }

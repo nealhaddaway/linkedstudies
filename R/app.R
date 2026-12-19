@@ -261,6 +261,7 @@ linkedstudies_app <- function() {
       } else restore_batch(b)
     })
     restore_batch <- function(b) {
+      b <- upgrade_batch(b)
       state$batch <- b
       state$running <- FALSE
       state$credentials <- NULL
@@ -374,13 +375,28 @@ linkedstudies_app <- function() {
       r <- shiny::isolate(state$batch$rows[i, , drop = FALSE])
       shiny::tagList(shiny::selectInput("decision", "Review decision",
         review_decisions(),
-        selected = r$decision), shiny::textInput("notes", "Notes", value = r$notes),
+        selected = r$decision),
+        shiny::conditionalPanel("input.decision === 'Same study'",
+          shiny::selectInput("same_type", "Document type",
+            choices = c("Select a document type" = "", same_study_types()),
+            selected = r$same_study_type),
+          shiny::conditionalPanel("input.same_type === 'Other (please specify)'",
+            shiny::textInput("same_other", "Please specify", value = r$same_study_other))),
+        shiny::textInput("notes", "Notes", value = r$notes),
         shiny::actionButton("save", "Save decision"))
     })
     save_decision <- function(decision) {
       i <- selected(); if (is.null(i)) return()
       r <- state$batch$rows
+      type <- if (identical(decision, "Same study")) scalar(input$same_type) else ""
+      other <- if (identical(type, "Other (please specify)")) trimws(scalar(input$same_other)) else ""
+      if (identical(decision, "Same study") && !valid_same_type(type, other)) {
+        shiny::showNotification("Select a document type and specify Other if needed.", type = "warning")
+        return()
+      }
       r$decision[i] <- decision
+      r$same_study_type[i] <- type
+      r$same_study_other[i] <- other
       r$notes[i] <- input$notes %||% ""
       pending <- which(r$decision == "Unreviewed")
       after <- pending[pending > i]
@@ -420,6 +436,11 @@ linkedstudies_app <- function() {
           shiny::tags$td(r$seed_doi[i]),
           shiny::tags$td(if (is.na(r$doi[i])) "Not available" else r$doi[i]),
           shiny::tags$td(r$title[i]),
+          shiny::tags$td(if (r$decision[i] == "Same study") {
+            if (nzchar(r$same_study_type[i])) {
+              paste(c(r$same_study_type[i], if (nzchar(r$same_study_other[i])) r$same_study_other[i]), collapse = " - ")
+            } else "Type needed"
+          } else ""),
           shiny::tags$td(shiny::tags$select(class = "form-control",
             "aria-label" = paste("Decision for candidate", i),
             onchange = sprintf("Shiny.setInputValue('decision_edit', {index: %d, value: this.value}, {priority: 'event'});", i),
@@ -427,7 +448,7 @@ linkedstudies_app <- function() {
       })
       shiny::div(style = "overflow-x:auto;", shiny::tags$table(class = "table table-striped",
         shiny::tags$thead(shiny::tags$tr(shiny::tags$th("Seed DOI"),
-          shiny::tags$th("Candidate DOI"), shiny::tags$th("Candidate title"), shiny::tags$th("Decision"))),
+          shiny::tags$th("Candidate DOI"), shiny::tags$th("Candidate title"), shiny::tags$th("Document type"), shiny::tags$th("Decision"))),
         shiny::tags$tbody(rows)))
     })
     shiny::observeEvent(input$decision_edit, {
@@ -437,9 +458,18 @@ linkedstudies_app <- function() {
       if (is.null(r) || length(i) != 1L || is.na(i) || i < 1L || i > nrow(r) ||
           length(edit$value) != 1L || !edit$value %in% review_decisions()) return()
       r$decision[i] <- edit$value
+      if (edit$value != "Same study") {
+        r$same_study_type[i] <- ""
+        r$same_study_other[i] <- ""
+      }
       state$batch$rows <- r
-      if (identical(i, state$focus)) state$nav <- state$nav + 1L
-      shiny::showNotification("Decision updated.")
+      if (edit$value == "Same study" && !nzchar(r$same_study_type[i])) {
+        focus_candidate(i)
+        shiny::showNotification("Choose the document type in the review panel.", type = "warning")
+      } else {
+        if (identical(i, state$focus)) state$nav <- state$nav + 1L
+        shiny::showNotification("Decision updated.")
+      }
     })
     output$log <- shiny::renderTable({ if (!is.null(state$batch)) state$batch$logs })
     output$export <- shiny::downloadHandler(filename = function() "linked_studies.csv",
@@ -470,4 +500,14 @@ resolve_doi_input <- function(text, uploaded) {
 review_decisions <- function() {
   c("Unreviewed", "Duplicate record", "Same study", "Version", "Correction or retraction",
     "Related only", "Unrelated", "Uncertain")
+}
+
+same_study_types <- function() {
+  c("Registered report/protocol", "Thesis/dissertation", "Dataset", "Preprint",
+    "Supplementary file(s)", "Report", "Other (please specify)")
+}
+
+valid_same_type <- function(type, other = "") {
+  length(type) == 1L && !is.na(type) && type %in% same_study_types() &&
+    (type != "Other (please specify)" || (length(other) == 1L && !is.na(other) && nzchar(trimws(other))))
 }

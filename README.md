@@ -107,3 +107,12 @@ and the interface may be briefly unresponsive during requests. Large batches
 can take substantial time. If a checkpoint exceeds Shiny's upload limit,
 set `options(shiny.maxRequestSize = 100 * 1024^2)` before launching the app
 (adjust the size to suit your file).
+
+### Document types
+
+When reviewing a **Same study** decision, select the document type below the
+review decision. **Other (please specify)** also opens a text field. Saving
+requires a type and, for Other, a description. The decision table shows the
+selected type. When setting Same study in the table, complete the type in the
+review panel. Exports and checkpoints include `same_study_type` and
+`same_study_other`. Older checkpoints load with empty type fields.
