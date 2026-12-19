@@ -1,3 +1,12 @@
+safe_message <- function(e, secrets = character()) {
+  msg <- conditionMessage(e)
+  for (secret in secrets[nzchar(secrets)]) {
+    msg <- gsub(secret, "[redacted]", msg, fixed = TRUE)
+    msg <- gsub(utils::URLencode(secret, reserved = TRUE), "[redacted]", msg, fixed = TRUE)
+  }
+  gsub("https?://[^[:space:]]+", "[URL omitted]", msg, perl = TRUE)
+}
+
 get_json <- function(url, query = list(), timeout = 30) {
   req <- httr2::request(url)
   if (length(query)) req <- do.call(httr2::req_url_query, c(list(req), query))
@@ -39,7 +48,7 @@ ep_record <- function(w) {
   authors <- vapply(w$authorList$author %||% list(), function(a) scalar(a$fullName), "")
   record(w$doi, w$title, gsub("<[^>]+>", " ", scalar(w$abstractText)),
     if (length(authors)) paste(authors, collapse = "; ") else scalar(w$authorString),
-    w$pubYear, scalar(w$pubType), if (nzchar(scalar(w$id))) paste0("https://europepmc.org/article/", scalar(w$source), "/", w$id) else "",
+    w$pubYear, scalar(w$pubType), if (nzchar(scalar(w$id))) paste0("https://europepmc.org/article/", scalar(w$source), "/", scalar(w$id)) else "",
     "Europe PMC")
 }
 
@@ -68,7 +77,7 @@ discover_links <- function(doi, limit = 25L, google = FALSE,
     }, error = function(e) {
       # Avoid including request URLs, which can contain API keys.
       logs[[length(logs) + 1L]] <<- data.frame(route = route, status = "unavailable",
-        detail = class(e)[1L])
+        detail = safe_message(e, c(serpapi_key, openalex_key)))
       NULL
     })
   }
@@ -90,7 +99,11 @@ discover_links <- function(doi, limit = 25L, google = FALSE,
   if (!is.null(oa_seed)) seeds[[length(seeds)+1L]] <- oa_record(oa_seed)
   if (!is.null(cr)) seeds[[length(seeds)+1L]] <- cross_record(cr)
   if (length(ep)) seeds[[length(seeds)+1L]] <- ep_record(ep[[1L]])
-  if (!length(seeds)) stop("Seed metadata unavailable from all sources. Check the DOI and try again.")
+  if (!length(seeds)) {
+    log <- do.call(rbind, logs)
+    stop(structure(list(message = "No source returned seed metadata. See the search log.",
+      call = NULL, log = log), class = c("linkedstudies_lookup_error", "error", "condition")))
+  }
   seed <- seeds[[1L]]
   for (z in seeds) for (nm in c("title", "abstract", "authors", "year", "type", "url"))
     if (!nzchar(seed[[nm]]) && nzchar(z[[nm]])) seed[[nm]] <- z[[nm]]

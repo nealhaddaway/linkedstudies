@@ -16,3 +16,14 @@ test_that("merging preserves evidence and removes the seed", {
   expect_equal(y$source, "A; B")
   expect_equal(y$relation, "is-version-of")
 })
+test_that("multi-valued API fields are safely reduced to a scalar", {
+  expect_equal(scalar(list(list("Journal Article", "Research Article"))), "Journal Article")
+  expect_equal(scalar(c("first", "second")), "first")
+  x <- ep_record(list(doi = "10.1234/a", title = "Example", pubType = list("Article", "Review")))
+  expect_equal(x$type, "Article")
+})
+test_that("diagnostic messages omit API keys and URLs", {
+  e <- simpleError("failed https://example.org/?api_key=secret and secret")
+  msg <- safe_message(e, "secret")
+  expect_false(grepl("secret|https://", msg))
+})
