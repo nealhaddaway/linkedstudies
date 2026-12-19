@@ -1,0 +1,142 @@
+#' Launch the local linked studies review app
+#' @return A Shiny app object.
+#' @export
+linkedstudies_app <- function() {
+  ui <- shiny::fluidPage(
+    shiny::tags$head(shiny::tags$style(shiny::HTML("
+      body{background:#f2f6f4;color:#203b34;font-family:system-ui,sans-serif}
+      .container-fluid{max-width:1250px;padding:24px}
+      .banner{background:#183f35;color:white;border-radius:15px;padding:22px;margin-bottom:18px}
+      .banner h1{margin:0 0 5px;font-weight:650}
+      .panel{background:white;border:1px solid #d6e3dc;border-radius:12px;padding:18px;margin-bottom:14px}
+      .btn-primary{background:#176b55;border-color:#176b55}
+      .muted{color:#526b62}.table{font-size:13px}
+    "))),
+    shiny::div(class = "banner", shiny::h1("Linked studies"),
+      shiny::div("Discover and review candidate reports of the same study")),
+    shiny::fluidRow(
+      shiny::column(4, shiny::div(class = "panel",
+        shiny::h3("Find candidates"),
+        shiny::textAreaInput("dois", "DOIs, one per line", rows = 5,
+          placeholder = "10.1234/example"),
+        shiny::fileInput("csv", "Or upload a CSV with a doi column", accept = ".csv"),
+        shiny::numericInput("limit", "Results per search route", 25, min = 1, max = 100),
+        shiny::checkboxInput("google", "Include Google via SerpAPI", FALSE),
+        shiny::conditionalPanel("input.google",
+          shiny::passwordInput("key", "SerpAPI key", value = "")),
+        shiny::passwordInput("oa_key", "OpenAlex API key (optional)", value = ""),
+        shiny::actionButton("search", "Find candidates", class = "btn-primary"),
+        shiny::hr(), shiny::downloadButton("export", "Export reviewed links"))),
+      shiny::column(8, shiny::div(class = "panel",
+        shiny::h3("Review candidates"),
+        shiny::uiOutput("summary"), shiny::uiOutput("selectors"),
+        shiny::tableOutput("signals"), shiny::uiOutput("detail"),
+        shiny::uiOutput("review")),
+        shiny::div(class = "panel", shiny::h3("Search log"), shiny::tableOutput("log"))))
+  )
+  server <- function(input, output, session) {
+    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL)
+    shiny::observeEvent(input$search, {
+      d <- strsplit(input$dois %||% "", "[\n,;]+")[[1L]]
+      if (!is.null(input$csv)) {
+        tab <- tryCatch(utils::read.csv(input$csv$datapath, check.names = FALSE,
+          stringsAsFactors = FALSE), error = function(e) NULL)
+        if (is.null(tab) || !"doi" %in% tolower(names(tab))) {
+          shiny::showNotification("CSV must contain a doi column.", type = "error"); return()
+        }
+        d <- c(d, tab[[which(tolower(names(tab)) == "doi")[1L]]])
+      }
+      d <- unique(normalise_doi(d)); d <- d[!is.na(d)]
+      if (!length(d) || length(d) > 100L) {
+        shiny::showNotification("Enter 1–100 valid unique DOIs.", type = "error"); return()
+      }
+      key <- if (nzchar(input$key %||% "")) input$key else Sys.getenv("SERPAPI_KEY")
+      oak <- if (nzchar(input$oa_key %||% "")) input$oa_key else Sys.getenv("OPENALEX_API_KEY")
+      if (isTRUE(input$google) && !nzchar(key)) {
+        shiny::showNotification("Provide a SerpAPI key.", type = "error"); return()
+      }
+      rows <- list(); logs <- list(); seeds <- list()
+      shiny::withProgress(message = "Searching metadata services", value = 0, {
+        for (doi in d) {
+          result <- tryCatch(discover_links(doi, input$limit, isTRUE(input$google), key, oak),
+            error = function(e) NULL)
+          if (is.null(result)) {
+            logs[[length(logs)+1L]] <- data.frame(seed_doi = doi, route = "seed lookup",
+              status = "failed", detail = "No result or request failed")
+          } else {
+            z <- result$candidates
+            z$seed_doi <- rep(doi, nrow(z))
+            z$seed_title <- rep(result$seed$title, nrow(z))
+            z$decision <- rep("Unreviewed", nrow(z)); z$notes <- rep("", nrow(z))
+            rows[[length(rows)+1L]] <- z
+            l <- result$log; l$seed_doi <- doi; logs[[length(logs)+1L]] <- l
+            seeds[[length(seeds)+1L]] <- result$seed
+          }
+          shiny::incProgress(1/length(d))
+        }
+      })
+      state$rows <- if (length(rows)) do.call(rbind, rows) else NULL
+      state$logs <- if (length(logs)) do.call(rbind, logs) else NULL
+      state$seeds <- if (length(seeds)) do.call(rbind, seeds) else NULL
+    })
+    output$summary <- shiny::renderUI({
+      r <- state$rows
+      if (is.null(r)) return(shiny::p(class = "muted", "Search to populate the review queue."))
+      shiny::p(paste(length(unique(r$seed_doi)), "seeds with candidates ·", nrow(r),
+        "candidate links ·", sum(r$decision == "Unreviewed"), "unreviewed"))
+    })
+    output$selectors <- shiny::renderUI({
+      r <- state$rows
+      if (is.null(r) || !nrow(r)) return(NULL)
+      labels <- paste(r$seed_doi, "|", r$priority, "|", substr(r$title, 1, 90))
+      shiny::selectInput("candidate", "Candidate link", choices = stats::setNames(seq_len(nrow(r)), labels))
+    })
+    selected <- shiny::reactive({
+      i <- suppressWarnings(as.integer(input$candidate))
+      r <- state$rows
+      if (is.null(r) || !length(i) || is.na(i) || i < 1L || i > nrow(r)) return(NULL)
+      i
+    })
+    output$signals <- shiny::renderTable({
+      i <- selected(); if (is.null(i)) return(NULL)
+      r <- state$rows[i, , drop = FALSE]
+      r[, c("priority", "score", "title_similarity", "abstract_similarity", "author_jaccard",
+        "relation", "citation", "source"), drop = FALSE]
+    }, digits = 3)
+    output$detail <- shiny::renderUI({
+      i <- selected(); if (is.null(i)) return(NULL)
+      r <- state$rows[i, , drop = FALSE]
+      seed <- state$seeds[state$seeds$doi == r$seed_doi, , drop = FALSE]
+      shiny::tagList(shiny::h4("Seed"), shiny::strong(seed$title),
+        shiny::p(seed$authors), shiny::p(seed$abstract),
+        shiny::h4("Candidate"), shiny::strong(r$title), shiny::p(r$authors),
+        if (grepl("^https?://", r$url)) shiny::a("Open source record", href = r$url,
+          target = "_blank", rel = "noopener noreferrer"),
+        shiny::p(r$abstract))
+    })
+    output$review <- shiny::renderUI({
+      i <- selected(); if (is.null(i)) return(NULL)
+      r <- state$rows[i, , drop = FALSE]
+      shiny::tagList(shiny::selectInput("decision", "Review decision",
+        c("Unreviewed", "Same study", "Version", "Correction or retraction", "Related only", "Unrelated", "Uncertain"),
+        selected = r$decision), shiny::textInput("notes", "Notes", value = r$notes),
+        shiny::actionButton("save", "Save decision"))
+    })
+    shiny::observeEvent(input$save, {
+      i <- selected(); if (is.null(i)) return()
+      r <- state$rows; r$decision[i] <- input$decision; r$notes[i] <- input$notes %||% ""
+      state$rows <- r
+      shiny::showNotification("Decision saved in this session.")
+    })
+    output$log <- shiny::renderTable(state$logs)
+    output$export <- shiny::downloadHandler(filename = function() "linked_studies.csv",
+      content = function(file) {
+        r <- state$rows
+        if (is.null(r)) r <- empty_records()
+        # Avoid exporting full abstracts by default.
+        r$abstract <- NULL
+        utils::write.csv(r, file, row.names = FALSE, na = "")
+      })
+  }
+  shiny::shinyApp(ui, server)
+}
