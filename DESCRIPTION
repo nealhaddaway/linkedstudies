@@ -1,7 +1,7 @@
 Package: linkedstudies
 Type: Package
 Title: Discover and Review Candidate Reports of the Same Study
-Version: 0.1.4
+Version: 0.1.5
 Authors@R: person("Neal", "Haddaway", role = c("aut", "cre"), email = "43783900+nealhaddaway@users.noreply.github.com")
 Description: Discover candidate documents related to a DOI through scholarly
     metadata services and rank them using transparent, deterministic signals.

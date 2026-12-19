@@ -12,6 +12,19 @@ linkedstudies_app <- function() {
       .btn-primary{background:#176b55;border-color:#176b55}
       .muted{color:#526b62}.table{font-size:13px}
     "))),
+    shiny::tags$script(shiny::HTML('
+      (function() {
+        var touched = false;
+        function mark(e) {
+          if (e.target && e.target.id === "dois" && !touched && window.Shiny) {
+            touched = true;
+            Shiny.setInputValue("dois_touched", true, {priority: "event"});
+          }
+        }
+        document.addEventListener("focusin", mark);
+        document.addEventListener("input", mark);
+      })();
+    ')),
     shiny::div(class = "banner", shiny::h1("Linked studies"),
       shiny::div("Discover and review candidate reports of the same study")),
     shiny::fluidRow(
@@ -66,6 +79,11 @@ linkedstudies_app <- function() {
       x <- uploaded()
       if (!is.null(attr(x, "error"))) {
         shiny::showNotification(attr(x, "error"), type = "error"); return()
+      }
+      if (should_use_example(input$dois, !is.null(input$bibliography), input$dois_touched)) {
+        example <- "10.1126/sciadv.adt4063"
+        shiny::updateTextAreaInput(session, "dois", value = example)
+        d <- example
       }
       if (length(x)) d <- c(d, x)
       d <- unique(normalise_doi(d)); d <- d[!is.na(d)]
@@ -194,4 +212,9 @@ linkedstudies_app <- function() {
       })
   }
   shiny::shinyApp(ui, server)
+}
+
+# Use the example only when the DOI box was never focused or edited.
+should_use_example <- function(text, uploaded, touched) {
+  !isTRUE(uploaded) && !isTRUE(touched) && !nzchar(trimws(scalar(text)))
 }
