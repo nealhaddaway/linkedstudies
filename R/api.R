@@ -45,7 +45,7 @@ ep_record <- function(w) {
 
 #' Discover candidate reports for a DOI
 #' @param doi Seed DOI.
-#' @param limit Maximum results per search or citation route (1–100).
+#' @param limit Maximum results per search or citation route (1-100).
 #' @param google Enable optional SerpAPI Google search.
 #' @param serpapi_key SerpAPI key, defaults to environment variable SERPAPI_KEY.
 #' @param openalex_key OpenAlex key, defaults to OPENALEX_API_KEY.
@@ -57,7 +57,7 @@ discover_links <- function(doi, limit = 25L, google = FALSE,
   doi <- normalise_doi(doi)
   if (length(doi) != 1L || is.na(doi)) stop("Enter one valid DOI.")
   limit <- as.integer(limit)
-  if (length(limit) != 1L || is.na(limit) || limit < 1L || limit > 100L) stop("limit must be 1–100.")
+  if (length(limit) != 1L || is.na(limit) || limit < 1L || limit > 100L) stop("limit must be 1-100.")
   if (google && !nzchar(serpapi_key)) stop("Google search requires a SerpAPI key.")
   logs <- list(); pieces <- list()
   run <- function(route, fn) {
@@ -146,7 +146,7 @@ discover_links <- function(doi, limit = 25L, google = FALSE,
   if (nzchar(seed$title)) {
     found <- run("OpenAlex title search", function() oa(query = list(search = substr(seed$title, 1, 300), per_page = limit))$results)
     for (w in found %||% list()) add(oa_record(w))
-    # Search within the first author’s works as an additional discovery route.
+    # Search within the first author's works as an additional discovery route.
     first_author <- tryCatch(scalar(oa_seed$authorships[[1L]]$author$id), error = function(e) "")
     if (nzchar(first_author)) {
       by_author <- run("OpenAlex author and title search", function() oa(query = list(

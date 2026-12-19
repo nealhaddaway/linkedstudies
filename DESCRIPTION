@@ -1,7 +1,7 @@
 Package: linkedstudies
 Type: Package
 Title: Discover and Review Candidate Reports of the Same Study
-Version: 0.1.0
+Version: 0.1.1
 Authors@R: person("Neal", "Haddaway", role = c("aut", "cre"), email = "43783900+nealhaddaway@users.noreply.github.com")
 Description: Discover candidate documents related to a DOI through scholarly
     metadata services and rank them using transparent, deterministic signals.
@@ -9,7 +9,7 @@ Description: Discover candidate documents related to a DOI through scholarly
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.1.0)
-Imports: httr2, jsonlite, shiny
+Imports: httr2, shiny, stats, utils
 Suggests: testthat (>= 3.0.0)
 Config/testthat/edition: 3
 URL: https://github.com/nealhaddaway/linkedstudies

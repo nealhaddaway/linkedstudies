@@ -48,7 +48,7 @@ linkedstudies_app <- function() {
       }
       d <- unique(normalise_doi(d)); d <- d[!is.na(d)]
       if (!length(d) || length(d) > 100L) {
-        shiny::showNotification("Enter 1–100 valid unique DOIs.", type = "error"); return()
+        shiny::showNotification("Enter 1-100 valid unique DOIs.", type = "error"); return()
       }
       key <- if (nzchar(input$key %||% "")) input$key else Sys.getenv("SERPAPI_KEY")
       oak <- if (nzchar(input$oa_key %||% "")) input$oa_key else Sys.getenv("OPENALEX_API_KEY")
@@ -82,8 +82,8 @@ linkedstudies_app <- function() {
     output$summary <- shiny::renderUI({
       r <- state$rows
       if (is.null(r)) return(shiny::p(class = "muted", "Search to populate the review queue."))
-      shiny::p(paste(length(unique(r$seed_doi)), "seeds with candidates ·", nrow(r),
-        "candidate links ·", sum(r$decision == "Unreviewed"), "unreviewed"))
+      shiny::p(paste(length(unique(r$seed_doi)), "seeds with candidates  / ", nrow(r),
+        "candidate links  / ", sum(r$decision == "Unreviewed"), "unreviewed"))
     })
     output$selectors <- shiny::renderUI({
       r <- state$rows
