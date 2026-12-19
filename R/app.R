@@ -80,10 +80,16 @@ linkedstudies_app <- function() {
       shiny::withProgress(message = "Searching metadata services", value = 0, {
         for (doi in d) {
           result <- tryCatch(discover_links(doi, input$limit, isTRUE(input$google), key, oak),
-            error = function(e) NULL)
-          if (is.null(result)) {
-            logs[[length(logs)+1L]] <- data.frame(seed_doi = doi, route = "seed lookup",
-              status = "failed", detail = "No result or request failed")
+            error = function(e) e)
+          if (inherits(result, "error")) {
+            if (inherits(result, "linkedstudies_lookup_error") && !is.null(result$log)) {
+              l <- result$log
+              l$seed_doi <- doi
+              logs[[length(logs)+1L]] <- l
+            } else {
+              logs[[length(logs)+1L]] <- data.frame(seed_doi = doi, route = "seed lookup",
+                status = "failed", detail = safe_message(result, c(key, oak)))
+            }
           } else {
             z <- result$candidates
             z$seed_doi <- rep(doi, nrow(z))

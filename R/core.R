@@ -11,8 +11,10 @@ normalise_doi <- function(x) {
 }
 
 scalar <- function(x, default = "") {
-  if (is.null(x) || !length(x) || is.na(x[[1L]])) return(default)
-  as.character(x[[1L]])
+  if (is.null(x) || !length(x)) return(default)
+  x <- unlist(x, recursive = TRUE, use.names = FALSE)
+  if (!length(x) || is.na(x[1L])) return(default)
+  as.character(x[1L])
 }
 
 tokens <- function(x) {
