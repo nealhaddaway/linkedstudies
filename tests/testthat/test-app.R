@@ -3,10 +3,9 @@ test_that("the Shiny app can be constructed offline", {
   expect_s3_class(app, "shiny.appobj")
 })
 
-test_that("the example is used only for untouched empty input", {
-  expect_true(should_use_example("", FALSE, FALSE))
-  expect_true(should_use_example(NULL, FALSE, NULL))
-  expect_false(should_use_example("", FALSE, TRUE))
-  expect_false(should_use_example("", TRUE, FALSE))
-  expect_false(should_use_example("10.1234/example", FALSE, FALSE))
+test_that("empty input uses the example only without an upload", {
+  expect_equal(resolve_doi_input("", FALSE), "10.1126/sciadv.adt4063")
+  expect_equal(resolve_doi_input(NULL, FALSE), "10.1126/sciadv.adt4063")
+  expect_equal(resolve_doi_input("", TRUE), "")
+  expect_equal(resolve_doi_input("10.1234/example", FALSE), "10.1234/example")
 })

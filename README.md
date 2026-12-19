@@ -63,4 +63,4 @@ can have a very similar title while being a distinct output.
 retraction decisions. **Export all decisions** also includes duplicate records,
 unrelated items and unreviewed candidates for audit purposes.
 
-When Find candidates is clicked with the DOI box untouched and no file uploaded, the app fills in the example DOI 10.1126/sciadv.adt4063 and searches it. Focusing or editing the box disables this fallback.
+When Find candidates is clicked with the DOI box empty and no file uploaded, the app fills in the example DOI 10.1126/sciadv.adt4063 and searches it.
