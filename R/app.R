@@ -11,6 +11,8 @@ linkedstudies_app <- function() {
       .panel{background:white;border:1px solid #d6e3dc;border-radius:12px;padding:18px;margin-bottom:14px}
       .btn-primary{background:#176b55;border-color:#176b55}
       .muted{color:#526b62}.table{font-size:13px}
+      mark.overlap{background:#bdebc9;color:#164a29;border-radius:3px;padding:0 1px}
+      .record-text{white-space:pre-wrap;overflow-wrap:anywhere}
     "))),
     shiny::div(class = "banner", shiny::h1("Linked studies"),
       shiny::div("Discover and review candidate reports of the same study")),
@@ -33,12 +35,13 @@ linkedstudies_app <- function() {
       shiny::column(8, shiny::div(class = "panel",
         shiny::h3("Review candidates"),
         shiny::uiOutput("summary"), shiny::uiOutput("selectors"),
-        shiny::tableOutput("signals"), shiny::uiOutput("detail"),
-        shiny::uiOutput("review")),
+        shiny::uiOutput("detail"), shiny::uiOutput("review"),
+        shiny::actionButton("undo", "Undo last decision"), shiny::hr(),
+        shiny::h4("Similarity signals"), shiny::tableOutput("signals")),
         shiny::div(class = "panel", shiny::h3("Search log"), shiny::tableOutput("log"))))
   )
   server <- function(input, output, session) {
-    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL, focus = 1L)
+    state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL, focus = 1L, history = list())
     uploaded <- shiny::reactive({
       f <- input$bibliography
       if (is.null(f)) return(NULL)
@@ -108,6 +111,7 @@ linkedstudies_app <- function() {
         }
       })
       state$focus <- 1L
+      state$history <- list()
       state$rows <- if (length(rows)) do.call(rbind, rows) else NULL
       state$logs <- if (length(logs)) do.call(rbind, logs) else NULL
       state$seeds <- if (length(seeds)) do.call(rbind, seeds) else NULL
@@ -147,15 +151,22 @@ linkedstudies_app <- function() {
       i <- selected(); if (is.null(i)) return(NULL)
       r <- state$rows[i, , drop = FALSE]
       seed <- state$seeds[state$seeds$doi == r$seed_doi, , drop = FALSE]
-      shiny::tagList(shiny::h4("Seed"), shiny::strong(seed$title),
-        shiny::p(seed$authors), shiny::p(seed$abstract),
-        shiny::h4("Candidate record"), shiny::strong(r$title),
+      if (!nrow(seed)) return(NULL)
+      titles <- highlight_passages(seed$title[1L], r$title, 3L)
+      abstracts <- highlight_passages(seed$abstract[1L], r$abstract, 10L)
+      authors <- highlight_authors(seed$authors[1L], r$authors)
+      marked <- function(x, class = "record-text") shiny::div(class = class, shiny::HTML(x))
+      shiny::tagList(
+        shiny::p(class = "muted", "Green marks shared title passages of 3+ words, abstract passages of 10+ words, and overlapping author-name words. Matching ignores case and punctuation."),
+        shiny::h4("Seed"), marked(titles[["seed"]], "record-text fw-bold"),
+        marked(authors[["seed"]]), marked(abstracts[["seed"]]),
+        shiny::h4("Candidate record"), marked(titles[["candidate"]], "record-text fw-bold"),
         shiny::p(paste("Type:", if (nzchar(r$type)) r$type else "Unknown",
           "| DOI:", if (!is.na(r$doi)) r$doi else "Not available", "| Source:", r$source)),
-        shiny::p(r$authors),
+        marked(authors[["candidate"]]),
         if (grepl("^https?://", r$url)) shiny::a("Open source record", href = r$url,
           target = "_blank", rel = "noopener noreferrer"),
-        shiny::p(r$abstract))
+        marked(abstracts[["candidate"]]))
     })
     output$review <- shiny::renderUI({
       i <- selected(); if (is.null(i)) return(NULL)
@@ -170,6 +181,7 @@ linkedstudies_app <- function() {
     save_decision <- function(decision) {
       i <- selected(); if (is.null(i)) return()
       r <- state$rows
+      state$history <- c(state$history, list(list(index = i, decision = r$decision[i], notes = r$notes[i])))
       r$decision[i] <- decision
       r$notes[i] <- input$notes %||% ""
       pending <- which(r$decision == "Unreviewed")
@@ -178,6 +190,21 @@ linkedstudies_app <- function() {
       state$rows <- r
       shiny::showNotification("Decision saved in this session.")
     }
+    shiny::observeEvent(input$undo, {
+      history <- state$history
+      if (!length(history)) {
+        shiny::showNotification("No decisions to undo.")
+        return()
+      }
+      last <- history[[length(history)]]
+      r <- state$rows
+      r$decision[last$index] <- last$decision
+      r$notes[last$index] <- last$notes
+      state$history <- history[-length(history)]
+      state$focus <- last$index
+      state$rows <- r
+      shiny::showNotification("Last decision undone.")
+    })
     shiny::observeEvent(input$save, save_decision(input$decision))
     shiny::observeEvent(input$duplicate, save_decision("Duplicate record"))
     output$log <- shiny::renderTable(state$logs)

@@ -64,3 +64,18 @@ retraction decisions. **Export all decisions** also includes duplicate records,
 unrelated items and unreviewed candidates for audit purposes.
 
 When Find candidates is clicked with the DOI box empty and no file uploaded, the app fills in the example DOI 10.1126/sciadv.adt4063 and searches it.
+
+
+### Reviewing text overlap
+
+The review pane highlights shared consecutive words in green in both records
+(3 or more in titles, 10 or more in abstracts). Shared author-name words are
+also highlighted. Matching ignores case and punctuation. The similarity table
+appears below the records and review controls. Use **Undo last decision** to
+restore the previous decision and notes in the current session.
+
+Discovery requires at least one identical author-name word of two or more
+letters. Initials alone do not qualify. Records with missing authors or no
+shared name word are filtered out, including explicitly linked records.
+Common name words can match different people, so review matches manually.
+The search log reports how many candidates were removed.

@@ -210,6 +210,11 @@ discover_links <- function(doi, limit = 25L, google = FALSE,
         if (nzchar(z[[nm]])) candidates[[nm]][i] <- z[[nm]]
     }
   }
+  # Exclude candidates without a shared complete author-name word.
+  keep <- vapply(candidates$authors, function(x) has_author_overlap(seed$authors, x), logical(1))
+  logs[[length(logs) + 1L]] <- data.frame(route = "Author overlap filter", status = "ok",
+    detail = paste(sum(keep), "retained;", sum(!keep), "removed (including missing authors)"))
+  candidates <- candidates[keep, , drop = FALSE]
   candidates <- score_links(seed, candidates)
   list(seed = seed, candidates = candidates, log = do.call(rbind, logs))
 }
