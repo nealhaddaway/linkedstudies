@@ -79,3 +79,5 @@ letters. Initials alone do not qualify. Records with missing authors or no
 shared name word are filtered out, including explicitly linked records.
 Common name words can match different people, so review matches manually.
 The search log reports how many candidates were removed.
+
+The Shiny app displays the example DOI 10.1126/sciadv.adt4063 beside the DOI input. With no DOI entered and no file uploaded, the search button runs this example. Uploading a bibliography or entering a DOI changes the button label to “Find candidates”.

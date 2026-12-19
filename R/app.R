@@ -13,6 +13,8 @@ linkedstudies_app <- function() {
       .muted{color:#526b62}.table{font-size:13px}
       mark.overlap{background:#bdebc9;color:#164a29;border-radius:3px;padding:0 1px}
       .record-text{white-space:pre-wrap;overflow-wrap:anywhere}
+      .example-note{background:#e5f2eb;border-left:4px solid #176b55;border-radius:6px;padding:12px;margin:0 0 14px}
+      .example-note a{color:#125843;text-decoration:underline;font-weight:600}
     "))),
     shiny::div(class = "banner", shiny::h1("Linked studies"),
       shiny::div("Discover and review candidate reports of the same study")),
@@ -21,6 +23,11 @@ linkedstudies_app <- function() {
         shiny::h3("Find candidates"),
         shiny::textAreaInput("dois", "DOIs, one per line", rows = 5,
           placeholder = "10.1234/example"),
+        shiny::div(class = "example-note",
+          shiny::strong("Try the example"),
+          shiny::p("Leave the DOI field empty and upload no file to search for ",
+            shiny::a("10.1126/sciadv.adt4063", href = "https://doi.org/10.1126/sciadv.adt4063",
+              target = "_blank", rel = "noopener noreferrer"), ".")),
         shiny::fileInput("bibliography", "Or upload RIS or CSV",
           accept = c(".ris", ".txt", ".csv")),
         shiny::uiOutput("upload_summary"),
@@ -29,7 +36,7 @@ linkedstudies_app <- function() {
         shiny::conditionalPanel("input.google",
           shiny::passwordInput("key", "SerpAPI key", value = "")),
         shiny::passwordInput("oa_key", "OpenAlex API key (optional)", value = ""),
-        shiny::actionButton("search", "Find candidates", class = "btn-primary"),
+        shiny::actionButton("search", "Find candidates for example DOI", class = "btn-primary"),
         shiny::hr(), shiny::downloadButton("export", "Export accepted links"),
         shiny::downloadButton("export_all", "Export all decisions"))),
       shiny::column(8, shiny::div(class = "panel",
@@ -42,6 +49,11 @@ linkedstudies_app <- function() {
   )
   server <- function(input, output, session) {
     state <- shiny::reactiveValues(rows = NULL, logs = NULL, seeds = NULL, focus = 1L, history = list())
+    shiny::observe({
+      example <- !nzchar(trimws(scalar(input$dois))) && is.null(input$bibliography)
+      shiny::updateActionButton(session, "search",
+        label = if (example) "Find candidates for example DOI" else "Find candidates")
+    })
     uploaded <- shiny::reactive({
       f <- input$bibliography
       if (is.null(f)) return(NULL)
@@ -66,9 +78,6 @@ linkedstudies_app <- function() {
     })
     shiny::observeEvent(input$search, {
       raw <- resolve_doi_input(input$dois, !is.null(input$bibliography))
-      if (is.null(input$bibliography) && !nzchar(trimws(scalar(input$dois)))) {
-        shiny::updateTextAreaInput(session, "dois", value = raw)
-      }
       d <- strsplit(raw, "[\\n,;]+")[[1L]]
       x <- uploaded()
       if (!is.null(attr(x, "error"))) {
