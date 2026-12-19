@@ -141,7 +141,7 @@ linkedstudies_app <- function() {
       }
       limit <- suppressWarnings(as.integer(input$limit))
       if (length(limit) != 1L || is.na(limit) || limit < 1L || limit > 100L) {
-        shiny::showNotification("Results per route must be 1–100.", type = "error"); return()
+        shiny::showNotification("Results per route must be 1-100.", type = "error"); return()
       }
       if (is.null(credentials(isTRUE(input$google)))) return()
       batch <- new_batch(d, limit, isTRUE(input$google))
@@ -223,11 +223,11 @@ linkedstudies_app <- function() {
       pct <- round(100 * done / nrow(q))
       shiny::tagList(
         shiny::p(paste(if (isTRUE(state$running)) "Searching" else "Stopped",
-          "·", done, "of", nrow(q), "DOIs processed")),
+          "|", done, "of", nrow(q), "DOIs processed")),
         shiny::div(class = "batch-bar", shiny::div(class = "batch-fill", style = paste0("width:", pct, "%"))),
         shiny::div(class = "batch-stats", lapply(seq_along(counts), function(i)
           shiny::div(class = "batch-stat", shiny::strong(counts[i]), names(counts)[i]))),
-        if (!is.null(b$rows)) shiny::p(paste(nrow(b$rows), "candidates ·",
+        if (!is.null(b$rows)) shiny::p(paste(nrow(b$rows), "candidates |",
           sum(b$rows$decision != "Unreviewed"), "reviewed")))
     })
     output$queue_table <- shiny::renderTable({
