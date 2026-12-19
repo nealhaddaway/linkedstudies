@@ -7,12 +7,12 @@ safe_message <- function(e, secrets = character()) {
   gsub("https?://[^[:space:]]+", "[URL omitted]", msg, perl = TRUE)
 }
 
-get_json <- function(url, query = list(), timeout = 30) {
+get_json <- function(url, query = list(), timeout = 12) {
   req <- httr2::request(url)
   if (length(query)) req <- do.call(httr2::req_url_query, c(list(req), query))
   req <- httr2::req_user_agent(req, "linkedstudies/0.1.0 (R study linkage prototype)")
   req <- httr2::req_timeout(req, timeout)
-  req <- httr2::req_retry(req, max_tries = 3)
+  req <- httr2::req_retry(req, max_tries = 2, max_seconds = 15)
   httr2::resp_body_json(httr2::req_perform(req), simplifyVector = FALSE)
 }
 
@@ -199,7 +199,7 @@ discover_links <- function(doi, limit = 25L, google = FALSE,
   candidates <- if (length(pieces)) merge_records(do.call(rbind, pieces), doi) else empty_records()
   # Resolve bare DOI relations so reviewers can inspect their metadata.
   bare <- which(!is.na(candidates$doi) & !nzchar(candidates$title))
-  for (i in utils::head(bare, 30L)) {
+  for (i in utils::head(bare, 5L)) {
     d <- candidates$doi[i]
     meta <- run(paste0("Linked DOI metadata: ", i), function() {
       get_json(paste0("https://api.crossref.org/works/", utils::URLencode(d, reserved = TRUE)))$message
